@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>DoomTryOn - Virtual Try-On</title>
+<meta name="description" content="Upload your photo and a garment, see yourself wearing it. Free AI virtual try-on.">
+<style>
+  :root {
+    --gold: #D4AF37;
+    --gold-dim: #9c8226;
+    --bg: #0a0a0a;
+    --card: #141414;
+    --card-border: #262626;
+    --text: #f5f5f0;
+    --muted: #9a9a92;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 16px 40px;
+  }
+  header {
+    width: 100%;
+    max-width: 520px;
+    text-align: center;
+    padding: 28px 0 8px;
+  }
+  .logo {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+  .logo span { color: var(--gold); }
+  .tagline { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  main { width: 100%; max-width: 520px; }
+  .uploads {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .upload-card {
+    background: var(--card);
+    border: 2px dashed var(--card-border);
+    border-radius: 16px;
+    aspect-ratio: 3/4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    overflow: hidden;
+    position: relative;
+    transition: border-color .2s;
+  }
+  .upload-card:active { border-color: var(--gold); }
+  .upload-card.filled { border-style: solid; border-color: var(--gold-dim); }
+  .upload-card img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  .upload-card .ph { text-align: center; padding: 10px; z-index: 1; }
+  .upload-card .ph .icon { font-size: 30px; }
+  .upload-card .ph .lbl { font-size: 13px; font-weight: 600; margin-top: 6px; }
+  .upload-card .ph .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .upload-card .clear {
+    position: absolute; top: 6px; right: 6px; z-index: 2;
+    background: rgba(0,0,0,.7); color: #fff;
+    border: none; border-radius: 50%;
+    width: 26px; height: 26px; font-size: 14px;
+    display: none; align-items: center; justify-content: center;
+  }
+  .upload-card.filled .clear { display: flex; }
+  .field { margin-top: 14px; }
+  .field label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; }
+  .field input {
+    width: 100%; padding: 12px 14px;
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: 12px; color: var(--text); font-size: 14px;
+    outline: none;
+  }
+  .field input:focus { border-color: var(--gold-dim); }
+  .run-btn {
+    width: 100%;
+    margin-top: 18px;
+    padding: 16px;
+    background: linear-gradient(135deg, var(--gold), #b8962e);
+    color: #0a0a0a;
+    border: none; border-radius: 14px;
+    font-size: 17px; font-weight: 800; letter-spacing: .5px;
+    cursor: pointer;
+    transition: transform .1s, opacity .2s;
+  }
+  .run-btn:active { transform: scale(.98); }
+  .run-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .status {
+    margin-top: 14px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+    min-height: 18px;
+  }
+  .status .spin {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border: 2px solid var(--muted);
+    border-top-color: var(--gold);
+    border-radius: 50%;
+    animation: sp .8s linear infinite;
+    vertical-align: -2px;
+    margin-right: 6px;
+  }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .result-wrap { display: none; margin-top: 18px; }
+  .result-wrap.show { display: block; }
+  .result-wrap img {
+    width: 100%; border-radius: 16px;
+    border: 1px solid var(--gold-dim);
+    background: var(--card);
+  }
+  .result-actions { display: flex; gap: 10px; margin-top: 12px; }
+  .result-actions button, .result-actions a {
+    flex: 1; padding: 13px;
+    border-radius: 12px; border: 1px solid var(--card-border);
+    background: var(--card); color: var(--text);
+    font-size: 14px; font-weight: 700;
+    text-align: center; text-decoration: none;
+    cursor: pointer;
+  }
+  .result-actions .gold { background: var(--gold); color: #0a0a0a; border-color: var(--gold); }
+  .note {
+    margin-top: 22px;
+    font-size: 11px; color: var(--muted);
+    text-align: center; line-height: 1.5;
+  }
+  footer {
+    margin-top: 30px;
+    font-size: 11px; color: var(--muted);
+    letter-spacing: 2px; font-weight: 700;
+  }
+  footer span { color: var(--gold); }
+  .err { color: #e0654a; }
+  input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Doom<span>TryOn</span></div>
+  <div class="tagline">Apni photo + kapda daalo, pehna hua dekho</div>
+</header>
+<main>
+  <div class="uploads">
+    <div class="upload-card" id="cardPerson">
+      <div class="ph">
+        <div class="icon">&#129489;</div>
+        <div class="lbl">Your Photo</div>
+        <div class="sub">Full body, facing camera</div>
+      </div>
+      <img id="imgPerson" alt="" style="display:none">
+      <button class="clear" data-clear="person">&#10005;</button>
+    </div>
+    <div class="upload-card" id="cardGarment">
+      <div class="ph">
+        <div class="icon">&#128085;</div>
+        <div class="lbl">Garment</div>
+        <div class="sub">Flat product photo</div>
+      </div>
+      <img id="imgGarment" alt="" style="display:none">
+      <button class="clear" data-clear="garment">&#10005;</button>
+    </div>
+  </div>
+  <input type="file" id="filePerson" accept="image/*">
+  <input type="file" id="fileGarment" accept="image/*">
+
+  <div class="field">
+    <label>Garment description (optional, helps the AI)</label>
+    <input type="text" id="desc" placeholder="e.g. black hoodie, white t-shirt, kurti">
+  </div>
+
+  <button class="run-btn" id="runBtn" disabled>TRY IT ON</button>
+  <div class="status" id="status"></div>
+
+  <div class="result-wrap" id="resultWrap">
+    <img id="resultImg" alt="Try-on result">
+    <div class="result-actions">
+      <button class="gold" id="dlBtn">Download</button>
+      <button id="shareBtn">Share</button>
+      <button id="againBtn">New Try</button>
+    </div>
+  </div>
+
+  <div class="note">
+    Photos AI engine (Hugging Face) ke servers pe jaati hain processing ke liye.
+    Private photos mat daalo. Results pe chhota AI watermark aa sakta hai.
+  </div>
+</main>
+<footer>DOOM<span>SAGE</span></footer>
+
+<script>
+const SPACES = [
+  { name: 'Kolors', base: 'https://kwai-kolors-kolors-virtual-try-on.hf.space', type: 'kolors' },
+  { name: 'Nymbo', base: 'https://nymbo-virtual-try-on.hf.space', type: 'idmvton' },
+  { name: 'IDM-VTON', base: 'https://yisol-idm-vton.hf.space', type: 'idmvton' },
+];
+
+const state = { person: null, garment: null };
+const $ = id => document.getElementById(id);
+
+function setStatus(html) { $('status').innerHTML = html; }
+function busy(msg) { setStatus('<span class="spin"></span>' + msg); }
+
+function setupCard(kind) {
+  const card = $('card' + kind), input = $('file' + kind);
+  card.addEventListener('click', e => {
+    if (e.target.dataset.clear) return;
+    input.click();
+  });
+  input.addEventListener('change', () => {
+    const f = input.files[0];
+    if (!f) return;
+    state[kind.toLowerCase()] = f;
+    const img = $('img' + kind);
+    img.src = URL.createObjectURL(f);
+    img.style.display = 'block';
+    card.classList.add('filled');
+    $('runBtn').disabled = !(state.person && state.garment);
+  });
+}
+setupCard('Person'); setupCard('Garment');
+
+document.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', e => {
+  e.stopPropagation();
+  const k = b.dataset.clear;
+  state[k] = null;
+  $('img' + k[0].toUpperCase() + k.slice(1)).style.display = 'none';
+  $('card' + k[0].toUpperCase() + k.slice(1)).classList.remove('filled');
+  $('file' + k[0].toUpperCase() + k.slice(1)).value = '';
+  $('runBtn').disabled = true;
+  $('resultWrap').classList.remove('show');
+}));
+
+// Downscale big phone photos before upload (max 1024px)
+function downscale(file) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 1024;
+      let { width: w, height: h } = img;
+      if (Math.max(w, h) <= max) return res(file);
+      const s = max / Math.max(w, h);
+      w = Math.round(w * s); h = Math.round(h * s);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      c.toBlob(b => res(new File([b], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' })), 'image/jpeg', 0.9);
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function uploadFile(base, file) {
+  const fd = new FormData();
+  fd.append('files', file);
+  const r = await fetch(base + '/upload', { method: 'POST', body: fd });
+  if (!r.ok) throw new Error('upload failed');
+  const paths = await r.json();
+  const p = paths[paths.length - 1];
+  return { path: p, url: base + '/file=' + p, orig_name: file.name, mime_type: file.type, meta: { _type: 'gradio.FileData' } };
+}
+
+async function findFnIndex(base, type) {
+  try {
+    const r = await fetch(base + '/config');
+    const cfg = await r.json();
+    for (let i = 0; i < cfg.dependencies.length; i++) {
+      if (cfg.dependencies[i].api_name === 'tryon') return i;
+    }
+  } catch (e) {}
+  return 2;
+}
+
+async function readSSE(resp, onEvent) {
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const raw = buf.slice(0, idx); buf = buf.slice(idx + 2);
+      const dataLine = raw.split('\n').find(l => l.startsWith('data:'));
+      if (!dataLine) continue;
+      try { onEvent(JSON.parse(dataLine.slice(5).trim())); } catch (e) {}
+    }
+  }
+}
+
+async function tryEngine(space, personFD, garmentFD, desc) {
+  const sh = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const fnIndex = await findFnIndex(space.base, space.type);
+  let data;
+  if (space.type === 'kolors') {
+    data = [personFD, garmentFD, 0, true];
+  } else {
+    data = [{ background: personFD, layers: [], composite: personFD }, garmentFD, desc || '', true, true, 30, Math.floor(Math.random() * 999999)];
+  }
+  const join = await fetch(space.base + '/queue/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data, fn_index: fnIndex, session_hash: sh }),
+  });
+  if (!join.ok) throw new Error('queue join failed');
+  const sse = await fetch(space.base + '/queue/data?session_hash=' + sh);
+  if (!sse.ok) throw new Error('queue stream failed');
+  let result = null, errMsg = null;
+  await readSSE(sse, ev => {
+    if (ev.msg === 'estimation' && ev.rank != null) {
+      busy(space.name + ': queue me ho (position ' + (ev.rank + 1) + ', ~' + Math.ceil(ev.rank_eta || 30) + 's)');
+    } else if (ev.msg === 'process_starts') {
+      busy(space.name + ': AI kaam kar raha hai...');
+    } else if (ev.msg === 'process_completed') {
+      if (ev.success && ev.output && ev.output.data && ev.output.data[0] && ev.output.data[0].url) {
+        result = ev.output.data[0].url;
+      } else {
+        errMsg = (ev.output && ev.output.error) || 'failed';
+      }
+    } else if (ev.msg === 'unexpected_error' || ev.msg === 'close_stream') {
+      if (!result) errMsg = errMsg || 'engine busy';
+    }
+  });
+  if (result) return result;
+  throw new Error(errMsg || 'no result');
+}
+
+$('runBtn').addEventListener('click', async () => {
+  const btn = $('runBtn');
+  btn.disabled = true;
+  $('resultWrap').classList.remove('show');
+  try {
+    busy('Photos upload ho rahi hain...');
+    const [pFile, gFile] = await Promise.all([downscale(state.person), downscale(state.garment)]);
+    const desc = $('desc').value.trim();
+    let lastErr = null;
+    for (const space of SPACES) {
+      try {
+        busy(space.name + ' engine se connect...');
+        const [pFD, gFD] = await Promise.all([
+          uploadFile(space.base, pFile),
+          uploadFile(space.base, gFile),
+        ]);
+        const url = await tryEngine(space, pFD, gFD, desc);
+        $('resultImg').src = url;
+        $('resultWrap').classList.add('show');
+        setStatus('Ho gaya! (' + space.name + ' engine)');
+        $('resultImg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      } catch (e) {
+        lastErr = e;
+        busy(space.name + ' busy hai, doosra engine try...');
+        await new Promise(r => setTimeout(r, 1200));
+      }
+    }
+    setStatus('<span class="err">Sab engines busy hain abhi. 2-3 min baad phir try karo.</span>');
+  } catch (e) {
+    setStatus('<span class="err">Error: ' + (e.message || e) + '</span>');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('dlBtn').addEventListener('click', async () => {
+  const url = $('resultImg').src;
+  try {
+    const b = await (await fetch(url)).blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = 'doomtryon.png';
+    a.click();
+  } catch (e) {
+    window.open(url, '_blank');
+  }
+});
+
+$('shareBtn').addEventListener('click', async () => {
+  const url = $('resultImg').src;
+  try {
+    const b = await (await fetch(url)).blob();
+    const f = new File([b], 'doomtryon.png', { type: b.type });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      await navigator.share({ files: [f], title: 'DoomTryOn' });
+      return;
+    }
+    throw 0;
+  } catch (e) {
+    try { await navigator.clipboard.writeText(url); setStatus('Result link copied!'); }
+    catch (e2) { window.open(url, '_blank'); }
+  }
+});
+
+$('againBtn').addEventListener('click', () => {
+  $('resultWrap').classList.remove('show');
+  setStatus('');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+</script>
+</body>
+</html>
